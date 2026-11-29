@@ -1713,7 +1713,7 @@ class WhereqDosboxActivity : SDLActivity() {
             .create()
 
         fun persistSettings(): Boolean {
-            val cycles = cyclesEdit.text.toString().trim().replace(Regex("\\\\s+"), " ")
+            val cycles = cyclesEdit.text.toString().trim().replace(Regex("\\s+"), " ")
             if (!CYCLES_PATTERN.matches(cycles)) {
                 cyclesEdit.error = "格式示例：auto 20000 50% limit 50000，或 fixed 30000"
                 cyclesEdit.requestFocus()
