@@ -2947,6 +2947,7 @@ static void android_handle_touch(SDL_TouchFingerEvent *finger) {
 			if (!android_touch_right_gesture)
 				android_schedule_touch_click(0);
 			android_touch_tracking = false;
+			android_touch_position_valid.store(false, std::memory_order_release);
 			if (!android_touch_right_active)
 				android_touch_right_gesture = false;
 		}
