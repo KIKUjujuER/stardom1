@@ -1505,33 +1505,106 @@ class WhereqDosboxActivity : SDLActivity() {
         }
     }
 
-    /**
-     * Replaces the `core=` line of the shipped configuration with [core].
-     *
-     * Only a line that starts with `core=` is touched, so the comment block
-     * above it keeps explaining the setting.
-     */
-    private fun applyCpuCore(config: String, core: String): String =
-        config.replace(Regex("(?m)^core=.*$"), "core=" + core)
+    /** Replace a DOSBox key while preserving comments and unrelated settings. */
+    private fun applyConfigValue(config: String, key: String, value: String): String {
+        val pattern = Regex("(?m)^\\s*" + Regex.escape(key) + "\\s*=.*$")
+        return pattern.replace(config) { key + "=" + value }
+    }
 
-    /**
-     * Lets the user pick the DOSBox CPU core.
-     *
-     * The app ships with `core=auto`: a real-mode program runs on the
-     * interpreter, a protected-mode program on the recompiler. A few old DOS
-     * programs misbehave on the recompiler, and the documented fallback
-     * (`core=normal`) has to be reachable without a text editor — the config
-     * file is regenerated on every boot, so a manual edit would be lost.
-     *
-     * The choice is stored and applied to the next boot; DOSBox cannot switch
-     * its core while it runs.
-     */
+    private fun settingsDp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun addSettingsHeader(parent: LinearLayout, title: String) {
+        val view = TextView(this).apply {
+            text = title
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF287E7C.toInt())
+            setPadding(0, settingsDp(12), 0, settingsDp(4))
+        }
+        parent.addView(view, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+    }
+
+    private fun addSettingsSpinner(
+        parent: LinearLayout,
+        title: String,
+        labels: Array<String>,
+        selectedIndex: Int
+    ): Spinner {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, settingsDp(2), 0, settingsDp(2))
+        }
+        val label = TextView(this).apply {
+            text = title
+            textSize = 14f
+            setTextColor(0xFF292929.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(label, LinearLayout.LayoutParams(settingsDp(132), settingsDp(46)))
+        val spinner = Spinner(this).apply {
+            val adapter = ArrayAdapter(
+                this@WhereqDosboxActivity,
+                android.R.layout.simple_spinner_item,
+                labels.toList()
+            )
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            this.adapter = adapter
+            setSelection(selectedIndex.coerceIn(0, labels.size - 1))
+        }
+        row.addView(spinner, LinearLayout.LayoutParams(0, settingsDp(46), 1f))
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        return spinner
+    }
+
+    private fun addSettingsEdit(
+        parent: LinearLayout,
+        title: String,
+        value: String,
+        hint: String,
+        inputType: Int
+    ): EditText {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, settingsDp(2), 0, settingsDp(2))
+        }
+        val label = TextView(this).apply {
+            text = title
+            textSize = 14f
+            setTextColor(0xFF292929.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(label, LinearLayout.LayoutParams(settingsDp(132), settingsDp(48)))
+        val edit = EditText(this).apply {
+            setSingleLine(true)
+            this.inputType = inputType
+            setText(value)
+            this.hint = hint
+            textSize = 14f
+            setPadding(settingsDp(8), 0, settingsDp(8), 0)
+        }
+        row.addView(edit, LinearLayout.LayoutParams(0, settingsDp(48), 1f))
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        return edit
+    }
+
     private fun showConfigDialog() {
         AlertDialog.Builder(this)
             .setTitle("Settings")
-            .setItems(arrayOf("CPU core", "Saves folder")) { _, which ->
+            .setItems(arrayOf("DOSBox settings", "Saves folder")) { _, which ->
                 when (which) {
-                    0 -> showCpuCoreDialog()
+                    0 -> showDosboxSettingsDialog()
                     1 -> showSavesFolderDialog()
                 }
             }
@@ -1539,35 +1612,171 @@ class WhereqDosboxActivity : SDLActivity() {
             .show()
     }
 
-    private fun showCpuCoreDialog() {
-        val current = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
-            .getString(KEY_CPU_CORE, DEFAULT_CPU_CORE) ?: DEFAULT_CPU_CORE
-        val checked = CPU_CORES.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("CPU core")
-            .setSingleChoiceItems(CPU_CORE_LABELS, checked) { dialog, which ->
-                dialog.dismiss()
-                val core = CPU_CORES[which]
-                getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE).edit()
-                    .putString(KEY_CPU_CORE, core)
-                    .commit()
-                confirmRestartForCore(core)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+    /**
+     * Settings are persisted and converted to dosbox.conf on the next boot.
+     * DOSBox's CPU core and audio device parameters cannot be safely changed
+     * in-place, so the user chooses when to restart and apply them.
+     */
+    private fun showDosboxSettingsDialog() {
+        val prefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(settingsDp(16), settingsDp(4), settingsDp(16), settingsDp(12))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
 
-    /** Asks whether to restart now, so the new core takes effect. */
-    private fun confirmRestartForCore(core: String) {
-        AlertDialog.Builder(this)
-            .setTitle("CPU core: " + core)
-            .setMessage(
-                "DOSBox picks its core when it starts, so the new setting " +
-                    "takes effect after a restart."
-            )
-            .setPositiveButton("Restart") { _, _ -> relaunch(null) }
-            .setNegativeButton("Later", null)
-            .show()
+        addSettingsHeader(content, "CPU / 性能")
+        val coreSpinner = addSettingsSpinner(
+            content, "CPU 核心", CPU_CORE_LABELS,
+            CPU_CORES.indexOf(prefs.getString(KEY_CPU_CORE, DEFAULT_CPU_CORE) ?: DEFAULT_CPU_CORE).coerceAtLeast(0)
+        )
+        val cpuTypeSpinner = addSettingsSpinner(
+            content, "CPU 类型", CPU_TYPE_LABELS,
+            CPU_TYPES.indexOf(prefs.getString(KEY_CPU_TYPE, DEFAULT_CPU_TYPE) ?: DEFAULT_CPU_TYPE).coerceAtLeast(0)
+        )
+        val cyclesEdit = addSettingsEdit(
+            content, "Cycles", prefs.getString(KEY_CPU_CYCLES, DEFAULT_CPU_CYCLES) ?: DEFAULT_CPU_CYCLES,
+            "auto 20000 50% limit 50000", InputType.TYPE_CLASS_TEXT
+        )
+        val cycleUpEdit = addSettingsEdit(
+            content, "Cycle up", prefs.getInt(KEY_CYCLE_UP, DEFAULT_CYCLE_UP).toString(),
+            "10", InputType.TYPE_CLASS_NUMBER
+        )
+        val cycleDownEdit = addSettingsEdit(
+            content, "Cycle down", prefs.getInt(KEY_CYCLE_DOWN, DEFAULT_CYCLE_DOWN).toString(),
+            "20", InputType.TYPE_CLASS_NUMBER
+        )
+        val frameSkipValues = (0..5).map { it.toString() }.toTypedArray()
+        val frameSkipLabels = arrayOf("0（不跳帧）", "1", "2", "3", "4", "5")
+        val frameSkipSpinner = addSettingsSpinner(
+            content, "帧跳过", frameSkipLabels,
+            frameSkipValues.indexOf(prefs.getInt(KEY_FRAME_SKIP, DEFAULT_FRAME_SKIP).toString()).coerceAtLeast(0)
+        )
+
+        addSettingsHeader(content, "音频")
+        val noSoundCheck = CheckBox(this).apply {
+            text = "关闭声音（用于排查音频负载）"
+            textSize = 14f
+            isChecked = prefs.getBoolean(KEY_AUDIO_NO_SOUND, DEFAULT_AUDIO_NO_SOUND)
+        }
+        content.addView(noSoundCheck)
+        val rateValues = arrayOf(8000, 11025, 16000, 22050, 32000, 44100, 48000, 49716)
+        val rateLabels = arrayOf("8000 Hz", "11025 Hz", "16000 Hz", "22050 Hz", "32000 Hz", "44100 Hz", "48000 Hz", "49716 Hz")
+        val rateSpinner = addSettingsSpinner(
+            content, "采样率", rateLabels,
+            rateValues.indexOf(prefs.getInt(KEY_AUDIO_RATE, DEFAULT_AUDIO_RATE)).coerceAtLeast(0)
+        )
+        val blockValues = arrayOf(256, 512, 1024, 2048, 4096, 8192)
+        val blockLabels = blockValues.map { it.toString() }.toTypedArray()
+        val blockSpinner = addSettingsSpinner(
+            content, "音频块大小", blockLabels,
+            blockValues.indexOf(prefs.getInt(KEY_AUDIO_BLOCK_SIZE, DEFAULT_AUDIO_BLOCK_SIZE)).coerceAtLeast(0)
+        )
+        val prebufferValues = arrayOf(0, 10, 20, 25, 40, 50, 75, 100)
+        val prebufferLabels = prebufferValues.map { it.toString() + " ms" }.toTypedArray()
+        val prebufferSpinner = addSettingsSpinner(
+            content, "预缓冲", prebufferLabels,
+            prebufferValues.indexOf(prefs.getInt(KEY_AUDIO_PREBUFFER, DEFAULT_AUDIO_PREBUFFER)).coerceAtLeast(0)
+        )
+
+        addSettingsHeader(content, "显示")
+        val aspectCheck = CheckBox(this).apply {
+            text = "保持 4:3 画面比例（建议开启）"
+            textSize = 14f
+            isChecked = prefs.getBoolean(KEY_VIDEO_ASPECT, DEFAULT_VIDEO_ASPECT)
+        }
+        content.addView(aspectCheck)
+        val scalerValues = arrayOf("none", "normal2x", "normal3x")
+        val scalerLabels = arrayOf("无滤镜（负载最低）", "Normal 2x", "Normal 3x")
+        val scalerSpinner = addSettingsSpinner(
+            content, "缩放滤镜", scalerLabels,
+            scalerValues.indexOf(prefs.getString(KEY_VIDEO_SCALER, DEFAULT_VIDEO_SCALER) ?: DEFAULT_VIDEO_SCALER).coerceAtLeast(0)
+        )
+
+        val note = TextView(this).apply {
+            text = "Android 图形输出固定使用硬件纹理模式，不能切换输出后端，否则可能黑屏。设置保存后需重新启动 DOSBox 才会生效。"
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(0, settingsDp(10), 0, 0)
+        }
+        content.addView(note)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("DOSBox 运行设置")
+            .setView(scroll)
+            .setPositiveButton("保存并重启", null)
+            .setNeutralButton("仅保存", null)
+            .setNegativeButton("取消", null)
+            .create()
+
+        fun persistSettings(): Boolean {
+            val cycles = cyclesEdit.text.toString().trim().replace(Regex("\\\\s+"), " ")
+            if (!CYCLES_PATTERN.matches(cycles)) {
+                cyclesEdit.error = "格式示例：auto 20000 50% limit 50000，或 fixed 30000"
+                cyclesEdit.requestFocus()
+                return false
+            }
+            val cycleUp = cycleUpEdit.text.toString().toIntOrNull()
+            if (cycleUp == null || cycleUp !in 1..1000000) {
+                cycleUpEdit.error = "范围：1–1000000"
+                cycleUpEdit.requestFocus()
+                return false
+            }
+            val cycleDown = cycleDownEdit.text.toString().toIntOrNull()
+            if (cycleDown == null || cycleDown !in 1..1000000) {
+                cycleDownEdit.error = "范围：1–1000000"
+                cycleDownEdit.requestFocus()
+                return false
+            }
+
+            val saved = prefs.edit()
+                .putString(KEY_CPU_CORE, CPU_CORES[coreSpinner.selectedItemPosition])
+                .putString(KEY_CPU_TYPE, CPU_TYPES[cpuTypeSpinner.selectedItemPosition])
+                .putString(KEY_CPU_CYCLES, cycles)
+                .putInt(KEY_CYCLE_UP, cycleUp)
+                .putInt(KEY_CYCLE_DOWN, cycleDown)
+                .putInt(KEY_FRAME_SKIP, frameSkipValues[frameSkipSpinner.selectedItemPosition].toInt())
+                .putBoolean(KEY_AUDIO_NO_SOUND, noSoundCheck.isChecked)
+                .putInt(KEY_AUDIO_RATE, rateValues[rateSpinner.selectedItemPosition])
+                .putInt(KEY_AUDIO_BLOCK_SIZE, blockValues[blockSpinner.selectedItemPosition])
+                .putInt(KEY_AUDIO_PREBUFFER, prebufferValues[prebufferSpinner.selectedItemPosition])
+                .putBoolean(KEY_VIDEO_ASPECT, aspectCheck.isChecked)
+                .putString(KEY_VIDEO_SCALER, scalerValues[scalerSpinner.selectedItemPosition])
+                .commit()
+            if (!saved) {
+                Toast.makeText(this, "设置保存失败", Toast.LENGTH_LONG).show()
+                return false
+            }
+            return true
+        }
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (persistSettings()) {
+                    dialog.dismiss()
+                    Toast.makeText(this, "设置已保存，下次启动 DOSBox 时生效。", Toast.LENGTH_LONG).show()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (persistSettings()) {
+                    dialog.dismiss()
+                    AlertDialog.Builder(this)
+                        .setTitle("重新启动 DOSBox？")
+                        .setMessage("参数将在重新启动后生效。重启会重新进入游戏，请先在游戏内保存进度。")
+                        .setPositiveButton("保存并重启") { _, _ -> relaunch(currentGameFolder) }
+                        .setNegativeButton("稍后", null)
+                        .show()
+                }
+            }
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            minOf(settingsDp(540), resources.displayMetrics.widthPixels - settingsDp(32)),
+            minOf(settingsDp(660), resources.displayMetrics.heightPixels - settingsDp(72))
+        )
     }
 
     companion object {
