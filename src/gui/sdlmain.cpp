@@ -2830,11 +2830,19 @@ static void android_touch_cursor(float px, float py) {
 	if (py < clipTop) py = clipTop;
 	if (py > clipBottom) py = clipBottom;
 	const float rx = (px - clipLeft) / (float)(sdl.clip.w > 1 ? sdl.clip.w - 1 : 1);
-	const float ry = (py - clipTop) / (float)(sdl.clip.h > 1 ? sdl.clip.h - 1 : 1);
+	/* The tablet photo comparison shows the cursor still lands slightly above
+	   the physical finger position after the SDL/DPI and letterbox transforms.
+	   Apply a small calibration in game-viewport space (not window space), so
+	   the correction follows aspect/size changes and does not alter X. */
+	constexpr float androidTouchYOffset = 0.020f;
+	float ry = (py - clipTop) / (float)(sdl.clip.h > 1 ? sdl.clip.h - 1 : 1);
+	ry += androidTouchYOffset;
+	if (ry < 0.0f) ry = 0.0f;
+	if (ry > 1.0f) ry = 1.0f;
 	static bool reported = false;
 	if (!reported) {
-		LOG_MSG("Android touch viewport: mapped=%.1f,%.1f clip=%d,%d %dx%d normalized=%.4f,%.4f",
-		        px, py, sdl.clip.x, sdl.clip.y, sdl.clip.w, sdl.clip.h, rx, ry);
+		LOG_MSG("Android touch viewport: mapped=%.1f,%.1f clip=%d,%d %dx%d normalized=%.4f,%.4f yOffset=%.3f",
+		        px, py, sdl.clip.x, sdl.clip.y, sdl.clip.w, sdl.clip.h, rx, ry, androidTouchYOffset);
 		reported = true;
 	}
 	Mouse_CursorSetNormalized(rx, ry);
