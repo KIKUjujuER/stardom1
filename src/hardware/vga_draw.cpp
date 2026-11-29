@@ -1565,6 +1565,24 @@ void VGA_SetupDrawing(Bitu /*val*/) {
 	if ( width >= 640 && height >= 480 ) {
 		aspect_ratio = ((float)width / (float)height) * ( 3.0 / 4.0);
 	}
+#if defined(__ANDROID__)
+	/* The game's legacy 640x350/400 VGA modes are 4:3 monitor modes, not
+	   square-pixel 16:10 modes. Different S3 timing registers can report
+	   different provisional pixel ratios for the same active resolution.
+	   Normalize these two common legacy heights to the standard 4:3 VGA
+	   geometry unconditionally; otherwise a timing-dependent ratio can leave
+	   the whole game image stretched even though aspect=true is enabled. */
+	if (width >= 640 && width <= 800 && height >= 340 && height <= 400) {
+		const double detected_ratio = aspect_ratio;
+		aspect_ratio = ((double)width / (double)height) * (3.0 / 4.0);
+		LOG_MSG("Android VGA 4:3 normalization: %ux%u detected=%.4f corrected=%.4f",
+		        (unsigned int)width, (unsigned int)height,
+		        detected_ratio, aspect_ratio);
+	} else {
+		LOG_MSG("Android VGA mode: %ux%u aspect=%.4f",
+		        (unsigned int)width, (unsigned int)height, aspect_ratio);
+	}
+#endif
 //	LOG_MSG("ht %d vt %d ratio %f", htotal, vtotal, aspect_ratio );
 
 	bool fps_changed = false;
