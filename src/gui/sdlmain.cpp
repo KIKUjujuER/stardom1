@@ -2829,20 +2829,25 @@ static void android_touch_cursor(float px, float py) {
 	if (px > clipRight) px = clipRight;
 	if (py < clipTop) py = clipTop;
 	if (py > clipBottom) py = clipBottom;
-	const float rx = (px - clipLeft) / (float)(sdl.clip.w > 1 ? sdl.clip.w - 1 : 1);
-	/* The tablet photo comparison shows the cursor still lands slightly above
-	   the physical finger position after the SDL/DPI and letterbox transforms.
-	   Apply a small calibration in game-viewport space (not window space), so
-	   the correction follows aspect/size changes and does not alter X. */
-	constexpr float androidTouchYOffset = 0.020f;
+	/* Final photo calibration, expressed in the actual game viewport rather
+	   than the Android SurfaceView. Keep both corrections deliberately small:
+	   the last build was already close, with the cursor just high and right of
+	   the finger. Positive Y moves down; negative X moves left. */
+	constexpr float androidTouchXOffset = -0.006f;
+	constexpr float androidTouchYOffset = 0.026f;
+	float rx = (px - clipLeft) / (float)(sdl.clip.w > 1 ? sdl.clip.w - 1 : 1);
 	float ry = (py - clipTop) / (float)(sdl.clip.h > 1 ? sdl.clip.h - 1 : 1);
+	rx += androidTouchXOffset;
 	ry += androidTouchYOffset;
+	if (rx < 0.0f) rx = 0.0f;
+	if (rx > 1.0f) rx = 1.0f;
 	if (ry < 0.0f) ry = 0.0f;
 	if (ry > 1.0f) ry = 1.0f;
 	static bool reported = false;
 	if (!reported) {
-		LOG_MSG("Android touch viewport: mapped=%.1f,%.1f clip=%d,%d %dx%d normalized=%.4f,%.4f yOffset=%.3f",
-		        px, py, sdl.clip.x, sdl.clip.y, sdl.clip.w, sdl.clip.h, rx, ry, androidTouchYOffset);
+		LOG_MSG("Android touch viewport: mapped=%.1f,%.1f clip=%d,%d %dx%d normalized=%.4f,%.4f xOffset=%.3f yOffset=%.3f",
+		        px, py, sdl.clip.x, sdl.clip.y, sdl.clip.w, sdl.clip.h,
+		        rx, ry, androidTouchXOffset, androidTouchYOffset);
 		reported = true;
 	}
 	Mouse_CursorSetNormalized(rx, ry);
