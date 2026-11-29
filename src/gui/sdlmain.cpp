@@ -1849,44 +1849,69 @@ void GFX_EndUpdate( const Bit16u *changedLines ) {
 			if (!changedLines) {
 				uploadOK = SDL_UpdateTexture(sdl.texture.texture, NULL, frame, framePitch) == 0;
 			} else {
+				/* The VGA dirty-line map alternates unchanged and changed
+				   scanline runs. Text and dialogue updates often touch several
+				   separated rows (glyphs, counters, blinking UI). Collapsing all
+				   of them into one first-to-last band can upload nearly the whole
+				   frame even when only a small fraction of rows changed.
+				   
+				   Keep a small set of full-width dirty bands instead. Merge bands
+				   separated by at most two unchanged lines to avoid excessive GL
+				   calls. If the frame is genuinely dense or too fragmented, use a
+				   single full upload as the safe and cheaper fallback. */
+				constexpr Bitu maxDirtyBands = 16;
+				constexpr Bitu mergeGapLines = 2;
+				SDL_Rect dirtyBands[maxDirtyBands];
 				Bitu y = 0, index = 0, rectCount = 0, changedTotal = 0;
-				Bitu firstChangedY = sdl.draw.height;
-				Bitu lastChangedY = 0;
-				/* DOSBox's dirty-line map alternates unchanged and changed
-				   scanline runs. Coalesce all changed runs into one vertical band:
-				   this keeps a text frame to a single GL texture update instead of
-				   issuing one driver call for every isolated line. The unchanged
-				   gaps inside the band are copied too, which is cheaper on Android
-				   than many tiny uploads and still avoids touching the rest of the
-				   screen. */
-				while (y < sdl.draw.height && rectCount < 1024) {
+				bool tooFragmented = false;
+				while (y < sdl.draw.height) {
 					y += changedLines[index++];
 					if (y >= sdl.draw.height) break;
 					const Bitu run = changedLines[index++];
 					if (run) {
-						if (firstChangedY == sdl.draw.height) firstChangedY = y;
-						lastChangedY = y + run;
 						changedTotal += run;
-						rectCount++;
+						if (rectCount) {
+							SDL_Rect &last = dirtyBands[rectCount - 1];
+							const Bitu lastBottom = (Bitu)(last.y + last.h);
+							if (y <= lastBottom + mergeGapLines) {
+								const Bitu newBottom = y + run;
+								if (newBottom > lastBottom)
+									last.h = (int)(newBottom - (Bitu)last.y);
+							} else if (rectCount < maxDirtyBands) {
+								dirtyBands[rectCount].x = 0;
+								dirtyBands[rectCount].y = (int)y;
+								dirtyBands[rectCount].w = (int)sdl.draw.width;
+								dirtyBands[rectCount].h = (int)run;
+								rectCount++;
+							} else {
+								tooFragmented = true;
+							}
+						} else {
+							dirtyBands[0].x = 0;
+							dirtyBands[0].y = (int)y;
+							dirtyBands[0].w = (int)sdl.draw.width;
+							dirtyBands[0].h = (int)run;
+							rectCount = 1;
+						}
 					}
 					y += run;
 				}
-				if (y < sdl.draw.height && rectCount >= 1024) {
-					/* Pathological fragmentation: use one safe full upload. */
-					uploadOK = SDL_UpdateTexture(sdl.texture.texture, NULL, frame, framePitch) == 0;
-				} else if (!rectCount) {
-					/* Nothing changed; don't submit an identical full-screen frame. */
+				if (!rectCount) {
+					/* Nothing changed; don't submit an identical frame. */
 					shouldPresent = false;
-				} else if (changedTotal * 100 >= sdl.draw.height * 60) {
+				} else if (tooFragmented ||
+				           changedTotal * 100 >= sdl.draw.height * 60) {
+					/* Dense or fragmented frames are cheaper as one upload. */
 					uploadOK = SDL_UpdateTexture(sdl.texture.texture, NULL, frame, framePitch) == 0;
 				} else {
-					SDL_Rect dirtyBand;
-					dirtyBand.x = 0;
-					dirtyBand.y = (int)firstChangedY;
-					dirtyBand.w = (int)sdl.draw.width;
-					dirtyBand.h = (int)(lastChangedY - firstChangedY);
-					const Bit8u *band = frame + firstChangedY * (Bitu)framePitch;
-					uploadOK = SDL_UpdateTexture(sdl.texture.texture, &dirtyBand, band, framePitch) == 0;
+					for (Bitu i = 0; i < rectCount; i++) {
+						const SDL_Rect &band = dirtyBands[i];
+						const Bit8u *pixels = frame + (Bitu)band.y * (Bitu)framePitch;
+						if (SDL_UpdateTexture(sdl.texture.texture, &band, pixels, framePitch) < 0) {
+							uploadOK = false;
+							break;
+						}
+					}
 				}
 			}
 			if (!uploadOK) {
