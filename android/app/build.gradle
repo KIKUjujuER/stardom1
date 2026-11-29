@@ -89,7 +89,7 @@ android {
     compileSdk 36
     buildToolsVersion '36.0.0'
     defaultConfig {
-        applicationId 'com.whereq.dosbox'
+        applicationId 'com.kikujujuer.stardom3'
         minSdk 21
         targetSdk 36
         versionCode appVersionCode
@@ -153,9 +153,13 @@ android {
             // Keep the preview package separate from the installed release:
             // a fork cannot sign with the upstream release key, and the player
             // must not have to uninstall the app or lose its private game data.
-            applicationIdSuffix '.preview'
-            versionNameSuffix '-preview'
-            resValue 'string', 'app_name', 'WhereQ-DOSBox Preview'
+            // Each preview build has its own package identity because this
+            // repository does not have the original V5-V7 signing private key.
+            // A new preview signing certificate must never collide with an
+            // already-installed preview package signed by a different key.
+            applicationIdSuffix '.previewv8'
+            versionNameSuffix '-preview-v8'
+            resValue 'string', 'app_name', 'WhereQ-DOSBox V8 Preview'
             debuggable true
             jniDebuggable true
         }
