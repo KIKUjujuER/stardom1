@@ -2753,6 +2753,7 @@ void GFX_HandleVideoResize(int width, int height) {
  */
 static std::atomic<Uint32> android_touch_position(0);
 static std::atomic<bool> android_touch_position_pending(false);
+static std::atomic<bool> android_touch_position_valid(false);
 static std::atomic<bool> android_touch_cancel_pending(false);
 static bool android_touch_tracking = false;
 static SDL_FingerID android_touch_tracked = 0;
@@ -2773,7 +2774,8 @@ extern "C" void DOSBOX_UpdateAndroidTouchPosition(float normalizedX, float norma
 	if (normalizedY > 1.0f) normalizedY = 1.0f;
 	const Uint32 x = (Uint32)(normalizedX * 65535.0f + 0.5f);
 	const Uint32 y = (Uint32)(normalizedY * 65535.0f + 0.5f);
-	android_touch_position.store((x << 16) | y, std::memory_order_relaxed);
+	android_touch_position.store((x << 16) | y, std::memory_order_release);
+	android_touch_position_valid.store(true, std::memory_order_release);
 	android_touch_position_pending.store(true, std::memory_order_release);
 }
 
@@ -2829,7 +2831,36 @@ static void android_touch_cursor(float px, float py) {
 	if (py > clipBottom) py = clipBottom;
 	const float rx = (px - clipLeft) / (float)(sdl.clip.w > 1 ? sdl.clip.w - 1 : 1);
 	const float ry = (py - clipTop) / (float)(sdl.clip.h > 1 ? sdl.clip.h - 1 : 1);
+	static bool reported = false;
+	if (!reported) {
+		LOG_MSG("Android touch viewport: mapped=%.1f,%.1f clip=%d,%d %dx%d normalized=%.4f,%.4f",
+		        px, py, sdl.clip.x, sdl.clip.y, sdl.clip.w, sdl.clip.h, rx, ry);
+		reported = true;
+	}
 	Mouse_CursorSetNormalized(rx, ry);
+}
+
+/* Consume the most recent raw SurfaceView coordinate. Use this for DOWN and UP
+ * as well as MOVE: SDL 2.30 intentionally stores the previous finger position
+ * in SDL_SendTouch(ACTION_UP), and mixing that event coordinate with raw MOVE
+ * coordinates caused the cursor to jump back to the gesture's starting point. */
+static bool android_apply_latest_touch_position(float fallbackX, float fallbackY,
+                                                bool allowFallback) {
+	float nx = fallbackX;
+	float ny = fallbackY;
+	if (android_touch_position_valid.load(std::memory_order_acquire)) {
+		const Uint32 packed = android_touch_position.load(std::memory_order_acquire);
+		nx = (float)(packed >> 16) / 65535.0f;
+		ny = (float)(packed & 0xffffu) / 65535.0f;
+	} else if (!allowFallback) {
+		return false;
+	}
+
+	float renderX = 0.0f, renderY = 0.0f;
+	if (!android_map_touch_to_renderer(nx, ny, &renderX, &renderY))
+		return false;
+	android_touch_cursor(renderX, renderY);
+	return true;
 }
 
 /* The game samples INT 33h button state asynchronously. Keep the click down
@@ -2864,6 +2895,7 @@ static void android_apply_pending_touch_cancel(void) {
 		Mouse_ButtonReleased(android_touch_click_button);
 		android_touch_click_pending = false;
 	}
+	android_touch_position_valid.store(false, std::memory_order_release);
 }
 
 /* Apply the most recent drag coordinate once per DOSBox event-pump cycle.
@@ -2874,24 +2906,17 @@ static void android_apply_pending_touch_position(void) {
 		return;
 	if (!android_touch_tracking)
 		return;
-	const Uint32 packed = android_touch_position.load(std::memory_order_relaxed);
-	const float nx = (float)(packed >> 16) / 65535.0f;
-	const float ny = (float)(packed & 0xffffu) / 65535.0f;
-	float renderX = 0.0f, renderY = 0.0f;
-	if (android_map_touch_to_renderer(nx, ny, &renderX, &renderY))
-		android_touch_cursor(renderX, renderY);
+	android_apply_latest_touch_position(0.0f, 0.0f, false);
 }
 
 static void android_handle_touch(SDL_TouchFingerEvent *finger) {
-	float px = 0.0f, py = 0.0f;
-	if (!android_map_touch_to_renderer(finger->x, finger->y, &px, &py)) return;
-
 	switch (finger->type) {
 	case SDL_FINGERDOWN:
 		if (!android_touch_tracking) {
 			android_touch_tracking = true;
 			android_touch_tracked = finger->fingerId;
-			android_touch_cursor(px, py);
+			/* DOWN and MOVE now share the same raw SurfaceView coordinate path. */
+			android_apply_latest_touch_position(finger->x, finger->y, true);
 		} else if (!android_touch_right_active && finger->fingerId != android_touch_tracked) {
 			android_touch_right_active = true;
 			android_touch_right_gesture = true;
@@ -2901,11 +2926,13 @@ static void android_handle_touch(SDL_TouchFingerEvent *finger) {
 
 	case SDL_FINGERMOTION:
 		if (android_touch_tracking && finger->fingerId == android_touch_tracked)
-			android_touch_cursor(px, py);
+			android_apply_latest_touch_position(finger->x, finger->y, true);
 		break;
 
 	case SDL_FINGERUP:
 		if (android_touch_right_active && finger->fingerId == android_touch_right_id) {
+			/* Flush a pending primary-finger move before the secondary-finger right click. */
+			android_apply_pending_touch_position();
 			android_schedule_touch_click(1);
 			android_touch_right_active = false;
 			if (!android_touch_tracking)
@@ -2913,9 +2940,9 @@ static void android_handle_touch(SDL_TouchFingerEvent *finger) {
 			break;
 		}
 		if (android_touch_tracking && finger->fingerId == android_touch_tracked) {
-			/* ACTION_UP includes the final position. Apply it synchronously,
-			   then click there; movement before this point was never a press. */
-			android_touch_cursor(px, py);
+			/* Always use the latest raw coordinate. SDL 2.30's FINGERUP event
+			   carries the previous finger->x/y, not ACTION_UP's final position. */
+			android_apply_latest_touch_position(finger->x, finger->y, true);
 			android_touch_position_pending.store(false, std::memory_order_release);
 			if (!android_touch_right_gesture)
 				android_schedule_touch_click(0);
