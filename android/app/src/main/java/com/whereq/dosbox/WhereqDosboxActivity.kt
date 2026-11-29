@@ -1468,13 +1468,22 @@ class WhereqDosboxActivity : SDLActivity() {
         val target = File(filesDir, CONF_NAME)
         try {
             val base = assets.open(CONF_ASSET).use { it.readBytes() }
-            // The config is regenerated on every boot, so a hand-edited
-            // dosbox.conf would be lost — the CPU core the user picked in the
-            // settings is written into it instead (see showConfigDialog).
-            val core = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
-                .getString(KEY_CPU_CORE, null)
-            val config = String(base, Charsets.ISO_8859_1)
-            val text = if (core != null) applyCpuCore(config, core) else config
+            // The config is regenerated on every boot. Persisted UI choices
+            // are materialised here before the native DOSBox process starts.
+            val prefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
+            var text = String(base, Charsets.ISO_8859_1)
+            text = applyConfigValue(text, "core", prefs.getString(KEY_CPU_CORE, DEFAULT_CPU_CORE) ?: DEFAULT_CPU_CORE)
+            text = applyConfigValue(text, "cputype", prefs.getString(KEY_CPU_TYPE, DEFAULT_CPU_TYPE) ?: DEFAULT_CPU_TYPE)
+            text = applyConfigValue(text, "cycles", prefs.getString(KEY_CPU_CYCLES, DEFAULT_CPU_CYCLES) ?: DEFAULT_CPU_CYCLES)
+            text = applyConfigValue(text, "cycleup", prefs.getInt(KEY_CYCLE_UP, DEFAULT_CYCLE_UP).toString())
+            text = applyConfigValue(text, "cycledown", prefs.getInt(KEY_CYCLE_DOWN, DEFAULT_CYCLE_DOWN).toString())
+            text = applyConfigValue(text, "frameskip", prefs.getInt(KEY_FRAME_SKIP, DEFAULT_FRAME_SKIP).toString())
+            text = applyConfigValue(text, "nosound", prefs.getBoolean(KEY_AUDIO_NO_SOUND, DEFAULT_AUDIO_NO_SOUND).toString())
+            text = applyConfigValue(text, "rate", prefs.getInt(KEY_AUDIO_RATE, DEFAULT_AUDIO_RATE).toString())
+            text = applyConfigValue(text, "blocksize", prefs.getInt(KEY_AUDIO_BLOCK_SIZE, DEFAULT_AUDIO_BLOCK_SIZE).toString())
+            text = applyConfigValue(text, "prebuffer", prefs.getInt(KEY_AUDIO_PREBUFFER, DEFAULT_AUDIO_PREBUFFER).toString())
+            text = applyConfigValue(text, "aspect", prefs.getBoolean(KEY_VIDEO_ASPECT, DEFAULT_VIDEO_ASPECT).toString())
+            text = applyConfigValue(text, "scaler", prefs.getString(KEY_VIDEO_SCALER, DEFAULT_VIDEO_SCALER) ?: DEFAULT_VIDEO_SCALER)
             FileOutputStream(target).use { out ->
                 out.write(text.toByteArray(Charsets.ISO_8859_1))
                 if (pendingLaunch != null && autostartGame) {
@@ -1488,7 +1497,8 @@ class WhereqDosboxActivity : SDLActivity() {
                 TAG,
                 "wrote " + target.absolutePath +
                     (if (pendingLaunch != null) " (autostart $pendingLaunch)" else "") +
-                    (if (core != null) " (core $core)" else "")
+                    " (core " + (prefs.getString(KEY_CPU_CORE, DEFAULT_CPU_CORE) ?: DEFAULT_CPU_CORE) + ")" +
+                    " (cycles " + (prefs.getString(KEY_CPU_CYCLES, DEFAULT_CPU_CYCLES) ?: DEFAULT_CPU_CYCLES) + ")"
             )
         } catch (e: IOException) {
             Log.e(TAG, "could not write $CONF_NAME", e)
