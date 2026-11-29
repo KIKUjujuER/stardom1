@@ -129,14 +129,18 @@ jobs:
       # Keep the exact apksigner + zipalign tools from this pinned build-tools
       # release available as an artifact. The installable Stardom APK is
       # derived from the known-good V3 package locally, then v1/v2/v3 signed.
+      - name: stage APK signing utilities
+        run: |
+          mkdir -p build-tools-for-signing/lib
+          cp "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" build-tools-for-signing/
+          cp "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" build-tools-for-signing/
+          cp -a "$ANDROID_SDK_ROOT/build-tools/36.0.0/lib/." build-tools-for-signing/lib/
+
       - name: upload APK signing utilities
         uses: actions/upload-artifact@v4
         with:
           name: android-apk-signing-tools
-          path: |
-            ${{ env.ANDROID_SDK_ROOT }}/build-tools/36.0.0/apksigner
-            ${{ env.ANDROID_SDK_ROOT }}/build-tools/36.0.0/zipalign
-            ${{ env.ANDROID_SDK_ROOT }}/build-tools/36.0.0/lib/
+          path: build-tools-for-signing/
           if-no-files-found: error
           retention-days: 3
 
