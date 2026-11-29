@@ -25,6 +25,11 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         "right" to DosboxNative.nativeScancodeFromName("right"),
     )
     private val pressed = LinkedHashSet<Int>()
+    private var settingsRequested: (() -> Unit)? = null
+
+    fun setOnSettingsRequestedListener(listener: () -> Unit) {
+        settingsRequested = listener
+    }
 
     init {
         isClickable = false
@@ -54,6 +59,32 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         addView(rightGroup, LayoutParams(LayoutParams.WRAP_CONTENT, dp(58), Gravity.BOTTOM or Gravity.END).apply {
             marginEnd = dp(12)
             bottomMargin = dp(7)
+        })
+
+        // DOSBox settings live in the unused upper-left pillarbox area, away
+        // from the game picture and the two lower control groups.
+        val settingsButton = TextView(context).apply {
+            text = "⚙ 设置"
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            includeFontPadding = false
+            setTextColor(0xFFF4F1E8.toInt())
+            textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(10), 0, dp(10), 0)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(7).toFloat()
+                setColor(0xB820292E.toInt())
+                setStroke(dp(1), 0x806F8A8B.toInt())
+            }
+            elevation = dp(3).toFloat()
+            contentDescription = "DOSBox settings"
+            setOnClickListener { settingsRequested?.invoke() }
+        }
+        addView(settingsButton, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40), Gravity.TOP or Gravity.START).apply {
+            marginStart = dp(10)
+            topMargin = dp(10)
         })
     }
 
