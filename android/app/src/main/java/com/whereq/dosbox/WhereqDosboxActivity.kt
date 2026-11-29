@@ -1815,23 +1815,47 @@ class WhereqDosboxActivity : SDLActivity() {
         /** requestPermissions code for POST_NOTIFICATIONS (keep-alive notice). */
         private const val REQUEST_POST_NOTIFICATIONS = 42
 
-        /** The CPU core the user picked in the settings, or absent for the default. */
         private const val KEY_CPU_CORE = "cpu_core"
+        private const val KEY_CPU_TYPE = "cpu_type"
+        private const val KEY_CPU_CYCLES = "cpu_cycles"
+        private const val KEY_CYCLE_UP = "cycle_up"
+        private const val KEY_CYCLE_DOWN = "cycle_down"
+        private const val KEY_FRAME_SKIP = "frame_skip"
+        private const val KEY_AUDIO_NO_SOUND = "audio_no_sound"
+        private const val KEY_AUDIO_RATE = "audio_rate"
+        private const val KEY_AUDIO_BLOCK_SIZE = "audio_block_size"
+        private const val KEY_AUDIO_PREBUFFER = "audio_prebuffer"
+        private const val KEY_VIDEO_ASPECT = "video_aspect"
+        private const val KEY_VIDEO_SCALER = "video_scaler"
 
-        /** The CPU cores DOSBox understands, in the order they are offered. */
-        private val CPU_CORES = arrayOf("auto", "normal", "dynamic", "simple", "prefetch")
-
-        /** What the user sees for each core. */
+        // Match the option lists actually registered by this DOSBox build.
+        private val CPU_CORES = arrayOf("auto", "dynamic", "normal", "simple")
         private val CPU_CORE_LABELS = arrayOf(
-            "Auto — interpreter for real mode, JIT for protected mode",
-            "Normal — the interpreter only",
-            "Dynamic — the JIT only",
-            "Simple — a small, fast interpreter",
-            "Prefetch — the interpreter with a prefetch unit"
+            "Auto — 自动选择（推荐）",
+            "Dynamic — 动态重编译核心",
+            "Normal — 兼容优先",
+            "Simple — 简化解释器"
+        )
+        private val CPU_TYPES = arrayOf("auto", "386", "386_slow", "486_slow", "pentium_slow", "386_prefetch")
+        private val CPU_TYPE_LABELS = arrayOf(
+            "Auto", "386", "386 slow", "486 slow", "Pentium slow", "386 prefetch"
         )
 
-        /** The core the app ships with: the one the documentation describes. */
         private const val DEFAULT_CPU_CORE = "auto"
+        private const val DEFAULT_CPU_TYPE = "auto"
+        private const val DEFAULT_CPU_CYCLES = "auto 20000 50% limit 50000"
+        private const val DEFAULT_CYCLE_UP = 10
+        private const val DEFAULT_CYCLE_DOWN = 20
+        private const val DEFAULT_FRAME_SKIP = 0
+        private const val DEFAULT_AUDIO_NO_SOUND = false
+        private const val DEFAULT_AUDIO_RATE = 48000
+        private const val DEFAULT_AUDIO_BLOCK_SIZE = 2048
+        private const val DEFAULT_AUDIO_PREBUFFER = 50
+        private const val DEFAULT_VIDEO_ASPECT = true
+        private const val DEFAULT_VIDEO_SCALER = "none"
+        private val CYCLES_PATTERN = Regex(
+            "(?i)^(auto(?:\\s+\\d+(?:\\s+\\d+%?)?(?:\\s+limit\\s+\\d+)?)?|fixed\\s+\\d+|max|\\d+)$"
+        )
 
         /** DOSBox configuration file, written into the app's files directory. */
         private const val CONF_NAME = "dosbox.conf"
