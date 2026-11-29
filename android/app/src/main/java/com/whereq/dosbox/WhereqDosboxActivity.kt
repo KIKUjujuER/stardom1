@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.format.DateUtils
@@ -18,8 +19,14 @@ import android.view.View
 import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.WindowCompat
@@ -307,6 +314,7 @@ class WhereqDosboxActivity : SDLActivity() {
 
     private fun installStardomControls() {
         val controls = StardomControlsView(this)
+        controls.setOnSettingsRequestedListener { showDosboxSettingsDialog() }
         val lp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
