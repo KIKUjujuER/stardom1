@@ -274,6 +274,13 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                         // see the documentation of getPressure(i)
                         p = 1.0f;
                     }
+                    // Keep the raw SurfaceView coordinate in the same mailbox used by
+                    // ACTION_MOVE. SDL 2.30's SDL_SendTouch(ACTION_UP) deliberately
+                    // reuses the last stored finger coordinate, so the native side
+                    // must not rely on SDL's FINGERUP x/y for the final click.
+                    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
+                        DosboxNative.nativeUpdateTouchPosition(x, y);
+                    }
                     SDLActivity.onNativeTouch(touchDevId, pointerFingerId, action, x, y, p);
                     break;
 
