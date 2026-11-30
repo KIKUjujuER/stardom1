@@ -103,6 +103,13 @@ object DosboxNative {
     @JvmStatic
     external fun nativeUpdateTouchPosition(x: Float, y: Float)
 
+    /**
+     * Sets the user calibration in normalized game-viewport coordinates.
+     * Positive X/Y move right/down; the native side clamps each axis to +/-10%.
+     */
+    @JvmStatic
+    external fun nativeSetTouchOffset(x: Float, y: Float)
+
     /** Cancels an interrupted drag without synthesizing a click. */
     @JvmStatic
     external fun nativeCancelTouch()

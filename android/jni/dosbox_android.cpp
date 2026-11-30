@@ -1,5 +1,6 @@
 extern "C" void DOSBOX_CancelAndroidTouch(void);
 extern "C" void DOSBOX_UpdateAndroidTouchPosition(float normalizedX, float normalizedY);
+extern "C" void DOSBOX_SetAndroidTouchOffset(float normalizedX, float normalizedY);
 
 /*
  * dosbox_android.cpp - Android glue for the DOSBox native library.
@@ -169,6 +170,20 @@ Java_com_whereq_dosbox_DosboxNative_nativeUpdateTouchPosition(JNIEnv *env,
     (void)env;
     (void)clazz;
     DOSBOX_UpdateAndroidTouchPosition((float)normalized_x, (float)normalized_y);
+}
+
+/* Set user-calibrated touch offsets as fractions of the DOS game viewport.
+ * This only updates atomics consumed by the DOSBox thread; it is safe to call
+ * from the Android UI thread and takes effect immediately. */
+extern "C" JNIEXPORT void JNICALL
+Java_com_whereq_dosbox_DosboxNative_nativeSetTouchOffset(JNIEnv *env,
+                                                         jclass clazz,
+                                                         jfloat normalized_x,
+                                                         jfloat normalized_y)
+{
+    (void)env;
+    (void)clazz;
+    DOSBOX_SetAndroidTouchOffset((float)normalized_x, (float)normalized_y);
 }
 
 /* --------------------------------------------------------------- keyboard */

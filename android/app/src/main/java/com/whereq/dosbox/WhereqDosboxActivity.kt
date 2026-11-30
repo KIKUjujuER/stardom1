@@ -218,6 +218,12 @@ class WhereqDosboxActivity : SDLActivity() {
         // SDL thread is only started once the surface is ready, i.e. after
         // onResume(), so doing this here is early enough.
         DosboxNative.nativePrepareEnvironment(filesDir.absolutePath)
+        // Load the saved touch calibration before the DOSBox event loop starts.
+        val touchPrefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
+        DosboxNative.nativeSetTouchOffset(
+            (touchPrefs.getFloat(KEY_TOUCH_X_OFFSET, DEFAULT_TOUCH_X_OFFSET) / 100f).coerceIn(-0.10f, 0.10f),
+            (touchPrefs.getFloat(KEY_TOUCH_Y_OFFSET, DEFAULT_TOUCH_Y_OFFSET) / 100f).coerceIn(-0.10f, 0.10f)
+        )
 
         if (pendingLaunch != null) installStardomControls() else installVirtualKeyboard()
 
@@ -1519,7 +1525,7 @@ class WhereqDosboxActivity : SDLActivity() {
             text = title
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF287E7C.toInt())
+            setTextColor(0xFF74D8CE.toInt())
             setPadding(0, settingsDp(12), 0, settingsDp(4))
         }
         parent.addView(view, LinearLayout.LayoutParams(
@@ -1542,7 +1548,7 @@ class WhereqDosboxActivity : SDLActivity() {
         val label = TextView(this).apply {
             text = title
             textSize = 14f
-            setTextColor(0xFF292929.toInt())
+            setTextColor(0xFFF0F3F4.toInt())
             gravity = Gravity.CENTER_VERTICAL
         }
         row.addView(label, LinearLayout.LayoutParams(settingsDp(132), settingsDp(46)))
@@ -1579,7 +1585,7 @@ class WhereqDosboxActivity : SDLActivity() {
         val label = TextView(this).apply {
             text = title
             textSize = 14f
-            setTextColor(0xFF292929.toInt())
+            setTextColor(0xFFF0F3F4.toInt())
             gravity = Gravity.CENTER_VERTICAL
         }
         row.addView(label, LinearLayout.LayoutParams(settingsDp(132), settingsDp(48)))
@@ -1696,10 +1702,31 @@ class WhereqDosboxActivity : SDLActivity() {
             scalerValues.indexOf(prefs.getString(KEY_VIDEO_SCALER, DEFAULT_VIDEO_SCALER) ?: DEFAULT_VIDEO_SCALER).coerceAtLeast(0)
         )
 
-        val note = TextView(this).apply {
-            text = "Android 图形输出固定使用硬件纹理模式，不能切换输出后端，否则可能黑屏。设置保存后需重新启动 DOSBox 才会生效。"
+        addSettingsHeader(content, "触控校准")
+        val touchOffsetInputType = InputType.TYPE_CLASS_NUMBER or
+            InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val touchXOffsetEdit = addSettingsEdit(
+            content, "水平偏移 X (%)",
+            prefs.getFloat(KEY_TOUCH_X_OFFSET, DEFAULT_TOUCH_X_OFFSET).toString(),
+            "-0.6（负数向左）", touchOffsetInputType
+        )
+        val touchYOffsetEdit = addSettingsEdit(
+            content, "垂直偏移 Y (%)",
+            prefs.getFloat(KEY_TOUCH_Y_OFFSET, DEFAULT_TOUCH_Y_OFFSET).toString(),
+            "2.6（正数向下）", touchOffsetInputType
+        )
+        val touchHint = TextView(this).apply {
+            text = "偏移以游戏画面区域为基准：X 正数向右、负数向左；Y 正数向下、负数向上。范围为 -10% 到 +10%。保存后立即生效。"
             textSize = 12f
-            setTextColor(0xFF666666.toInt())
+            setTextColor(0xFFC5CFD3.toInt())
+            setPadding(0, settingsDp(4), 0, settingsDp(4))
+        }
+        content.addView(touchHint)
+
+        val note = TextView(this).apply {
+            text = "Android 图形输出固定使用硬件纹理模式，不能切换输出后端，否则可能黑屏。CPU、音频及显示参数需重启 DOSBox；触控偏移即时生效。"
+            textSize = 12f
+            setTextColor(0xFFC5CFD3.toInt())
             setPadding(0, settingsDp(10), 0, 0)
         }
         content.addView(note)
@@ -1731,6 +1758,18 @@ class WhereqDosboxActivity : SDLActivity() {
                 cycleDownEdit.requestFocus()
                 return false
             }
+            val touchXOffset = touchXOffsetEdit.text.toString().trim().toFloatOrNull()
+            if (touchXOffset == null || !touchXOffset.isFinite() || touchXOffset !in -10f..10f) {
+                touchXOffsetEdit.error = "范围：-10.0 到 +10.0"
+                touchXOffsetEdit.requestFocus()
+                return false
+            }
+            val touchYOffset = touchYOffsetEdit.text.toString().trim().toFloatOrNull()
+            if (touchYOffset == null || !touchYOffset.isFinite() || touchYOffset !in -10f..10f) {
+                touchYOffsetEdit.error = "范围：-10.0 到 +10.0"
+                touchYOffsetEdit.requestFocus()
+                return false
+            }
 
             val saved = prefs.edit()
                 .putString(KEY_CPU_CORE, CPU_CORES[coreSpinner.selectedItemPosition])
@@ -1745,11 +1784,16 @@ class WhereqDosboxActivity : SDLActivity() {
                 .putInt(KEY_AUDIO_PREBUFFER, prebufferValues[prebufferSpinner.selectedItemPosition])
                 .putBoolean(KEY_VIDEO_ASPECT, aspectCheck.isChecked)
                 .putString(KEY_VIDEO_SCALER, scalerValues[scalerSpinner.selectedItemPosition])
+                .putFloat(KEY_TOUCH_X_OFFSET, touchXOffset)
+                .putFloat(KEY_TOUCH_Y_OFFSET, touchYOffset)
                 .commit()
             if (!saved) {
                 Toast.makeText(this, "设置保存失败", Toast.LENGTH_LONG).show()
                 return false
             }
+            // Touch calibration is consumed atomically by the DOSBox thread and
+            // therefore takes effect immediately, even when choosing Save only.
+            DosboxNative.nativeSetTouchOffset(touchXOffset / 100f, touchYOffset / 100f)
             return true
         }
 
@@ -1757,7 +1801,7 @@ class WhereqDosboxActivity : SDLActivity() {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 if (persistSettings()) {
                     dialog.dismiss()
-                    Toast.makeText(this, "设置已保存，下次启动 DOSBox 时生效。", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "设置已保存；触控偏移立即生效，其他参数下次启动生效。", Toast.LENGTH_LONG).show()
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -1827,6 +1871,8 @@ class WhereqDosboxActivity : SDLActivity() {
         private const val KEY_AUDIO_PREBUFFER = "audio_prebuffer"
         private const val KEY_VIDEO_ASPECT = "video_aspect"
         private const val KEY_VIDEO_SCALER = "video_scaler"
+        private const val KEY_TOUCH_X_OFFSET = "touch_x_offset_percent"
+        private const val KEY_TOUCH_Y_OFFSET = "touch_y_offset_percent"
 
         // Match the option lists actually registered by this DOSBox build.
         private val CPU_CORES = arrayOf("auto", "dynamic", "normal", "simple")
@@ -1853,6 +1899,9 @@ class WhereqDosboxActivity : SDLActivity() {
         private const val DEFAULT_AUDIO_PREBUFFER = 50
         private const val DEFAULT_VIDEO_ASPECT = true
         private const val DEFAULT_VIDEO_SCALER = "none"
+        // Preserve V8.25's proven calibration as the initial values.
+        private const val DEFAULT_TOUCH_X_OFFSET = -0.6f
+        private const val DEFAULT_TOUCH_Y_OFFSET = 2.6f
         private val CYCLES_PATTERN = Regex(
             "(?i)^(auto(?:\\s+\\d+(?:\\s+\\d+%?)?(?:\\s+limit\\s+\\d+)?)?|fixed\\s+\\d+|max|\\d+)$"
         )
