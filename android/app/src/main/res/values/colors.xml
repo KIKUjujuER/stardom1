@@ -2,4 +2,5 @@
 <resources>
     <!-- sampled from the WhereQ logo by android/make-icons.py -->
     <color name="ic_launcher_background">#0D0D1F</color>
+    <color name="stardom1_icon_background">#F4E2D6</color>
 </resources>
