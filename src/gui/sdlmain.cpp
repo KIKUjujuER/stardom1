@@ -2777,6 +2777,11 @@ void GFX_HandleVideoResize(int width, int height) {
  * consumes it on the DOSBox thread after handling press/release events.
  */
 static std::atomic<Uint32> android_touch_position(0);
+/* Stored as signed millionths of normalized game-viewport coordinates.
+ * Integer atomics keep the UI thread -> DOSBox thread handoff lock-free on
+ * both 64-bit and 32-bit Android ABIs. Defaults retain the user's V8.25 fit. */
+static std::atomic<Sint32> android_touch_x_offset_micros(-6000);
+static std::atomic<Sint32> android_touch_y_offset_micros(26000);
 static std::atomic<bool> android_touch_position_pending(false);
 static std::atomic<bool> android_touch_position_valid(false);
 static std::atomic<bool> android_touch_cancel_pending(false);
@@ -2792,6 +2797,22 @@ static Uint32 android_touch_click_release_at = 0;
 /* Called from the Java UI thread. It only writes atomics; DOSBox state remains
  * exclusively owned by the emulator thread. Coordinates are normalized 0..1
  * against the Android SurfaceView. */
+/* Called from the Android settings panel. Values are fractions of the game
+ * viewport (e.g. -0.006 = -0.6%). Limit both axes to +/-10% to avoid making
+ * the pointer jump outside the intended control area. */
+extern "C" void DOSBOX_SetAndroidTouchOffset(float normalizedX, float normalizedY) {
+	if (normalizedX < -0.10f) normalizedX = -0.10f;
+	if (normalizedX >  0.10f) normalizedX =  0.10f;
+	if (normalizedY < -0.10f) normalizedY = -0.10f;
+	if (normalizedY >  0.10f) normalizedY =  0.10f;
+	const Sint32 xMicros = (Sint32)(normalizedX * 1000000.0f +
+	                               (normalizedX >= 0.0f ? 0.5f : -0.5f));
+	const Sint32 yMicros = (Sint32)(normalizedY * 1000000.0f +
+	                               (normalizedY >= 0.0f ? 0.5f : -0.5f));
+	android_touch_x_offset_micros.store(xMicros, std::memory_order_release);
+	android_touch_y_offset_micros.store(yMicros, std::memory_order_release);
+}
+
 extern "C" void DOSBOX_UpdateAndroidTouchPosition(float normalizedX, float normalizedY) {
 	if (normalizedX < 0.0f) normalizedX = 0.0f;
 	if (normalizedX > 1.0f) normalizedX = 1.0f;
@@ -2844,7 +2865,8 @@ static bool android_map_touch_to_renderer(float nx, float ny, float *renderX, fl
 
 /* Move the DOS cursor through the exact aspect-corrected game viewport.
  * The DOS game's INT 33h hotspot is already applied by DOSBox when drawing
- * its hand cursor; do not add a guessed offset on top of it. */
+ * its hand cursor. Small user calibration offsets are applied in normalized
+ * game-viewport coordinates, not Android window coordinates. */
 static void android_touch_cursor(float px, float py) {
 	const float clipLeft = (float)sdl.clip.x;
 	const float clipTop = (float)sdl.clip.y;
@@ -2854,12 +2876,12 @@ static void android_touch_cursor(float px, float py) {
 	if (px > clipRight) px = clipRight;
 	if (py < clipTop) py = clipTop;
 	if (py > clipBottom) py = clipBottom;
-	/* Final photo calibration, expressed in the actual game viewport rather
-	   than the Android SurfaceView. Keep both corrections deliberately small:
-	   the last build was already close, with the cursor just high and right of
-	   the finger. Positive Y moves down; negative X moves left. */
-	constexpr float androidTouchXOffset = -0.006f;
-	constexpr float androidTouchYOffset = 0.026f;
+	/* User-adjustable offsets are percentages of the game viewport. Positive
+	   X moves right; positive Y moves down. Defaults match V8.25's calibration. */
+	const float androidTouchXOffset =
+	        (float)android_touch_x_offset_micros.load(std::memory_order_relaxed) * 0.000001f;
+	const float androidTouchYOffset =
+	        (float)android_touch_y_offset_micros.load(std::memory_order_relaxed) * 0.000001f;
 	float rx = (px - clipLeft) / (float)(sdl.clip.w > 1 ? sdl.clip.w - 1 : 1);
 	float ry = (py - clipTop) / (float)(sdl.clip.h > 1 ? sdl.clip.h - 1 : 1);
 	rx += androidTouchXOffset;
