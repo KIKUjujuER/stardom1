@@ -82,8 +82,7 @@ tasks.register('generateStardom1LauncherIcons') {
         def background = new java.awt.Color(0xF4, 0xE2, 0xD6)
 
         def renderContained = { int size, double maxFraction, boolean transparent, boolean circular ->
-            int imageType = transparent ? java.awt.image.BufferedImage.TYPE_INT_ARGB : java.awt.image.BufferedImage.TYPE_INT_RGB
-            def canvas = new java.awt.image.BufferedImage(size, size, imageType)
+            def canvas = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
             def g = canvas.createGraphics()
             g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
             g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
@@ -110,7 +109,7 @@ tasks.register('generateStardom1LauncherIcons') {
                 double inset = size * 0.025d
                 mg.fill(new java.awt.geom.Ellipse2D.Double(inset, inset, size - inset * 2, size - inset * 2))
                 mg.dispose()
-                def alpha = canvas.getColorModel().hasAlpha() ? canvas : toArgb(canvas)
+                def alpha = canvas
                 def ag = alpha.createGraphics()
                 ag.setComposite(java.awt.AlphaComposite.DstIn)
                 ag.drawImage(mask, 0, 0, null)
@@ -120,13 +119,6 @@ tasks.register('generateStardom1LauncherIcons') {
             return canvas
         }
 
-        def toArgb = { java.awt.image.BufferedImage source ->
-            def out = new java.awt.image.BufferedImage(source.getWidth(), source.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB)
-            def g = out.createGraphics()
-            g.drawImage(source, 0, 0, null)
-            g.dispose()
-            return out
-        }
 
         def outputRoot = generatedStardomIconRes.get().asFile
         densities.each { density, spec ->
