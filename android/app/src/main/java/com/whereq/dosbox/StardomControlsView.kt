@@ -4,17 +4,18 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Stardom-specific controls. Only ESC, ENTER and the horizontal arrows are
- * visible; the empty centre and the game picture remain touch-through.
+ * Stardom-specific touch controls.
+ *
+ * ESC/ENTER sit in the left/right pillarboxes at vertical centre. The two
+ * horizontal arrows stay along the bottom edge, with the right arrow moved
+ * to the lower-right position formerly occupied by ESC/ENTER.
  */
 class StardomControlsView(context: Context) : FrameLayout(context) {
 
@@ -36,33 +37,40 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         isFocusable = false
         isMotionEventSplittingEnabled = true
 
-        val leftGroup = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        leftGroup.addView(makeKey("←", "left", 58, 25f))
-        leftGroup.addView(makeKey("→", "right", 58, 25f))
+        // Longer arrows: keep LEFT at its familiar lower-left position and
+        // move RIGHT to the lower-right corner where the old ESC/ENTER pair sat.
+        addView(
+            makeKey("←", "left", 96, 58, 25f),
+            LayoutParams(dp(96), dp(58), Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = dp(12)
+                bottomMargin = dp(7)
+            }
+        )
+        addView(
+            makeKey("→", "right", 96, 58, 25f),
+            LayoutParams(dp(96), dp(58), Gravity.BOTTOM or Gravity.END).apply {
+                marginEnd = dp(12)
+                bottomMargin = dp(7)
+            }
+        )
 
-        val rightGroup = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        rightGroup.addView(makeKey("ESC", "esc", 62, 16f))
-        rightGroup.addView(makeKey("ENTER", "enter", 76, 14f))
+        // Enlarged Chinese labels are vertically centred in the unused side
+        // gutters. Their widths are kept narrow enough to stay outside the
+        // central 4:3 game viewport on the target tablet.
+        addView(
+            makeKey("取消", "esc", 96, 76, 19f),
+            LayoutParams(dp(96), dp(76), Gravity.CENTER_VERTICAL or Gravity.START).apply {
+                marginStart = dp(6)
+            }
+        )
+        addView(
+            makeKey("确定", "enter", 96, 76, 19f),
+            LayoutParams(dp(96), dp(76), Gravity.CENTER_VERTICAL or Gravity.END).apply {
+                marginEnd = dp(6)
+            }
+        )
 
-        // The two groups sit on the bottom edge like the iPad reference. They
-        // have no backing strip, so the centre of the screen stays unobstructed.
-        addView(leftGroup, LayoutParams(LayoutParams.WRAP_CONTENT, dp(58), Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(12)
-            bottomMargin = dp(7)
-        })
-        addView(rightGroup, LayoutParams(LayoutParams.WRAP_CONTENT, dp(58), Gravity.BOTTOM or Gravity.END).apply {
-            marginEnd = dp(12)
-            bottomMargin = dp(7)
-        })
-
-        // DOSBox settings live in the unused upper-left pillarbox area, away
-        // from the game picture and the two lower control groups.
+        // DOSBox settings live in the unused upper-left pillarbox area.
         val settingsButton = TextView(context).apply {
             text = "⚙ 设置"
             gravity = Gravity.CENTER
@@ -88,11 +96,14 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         })
     }
 
-    private fun gapParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(dp(58), dp(58)).apply { leftMargin = dp(8) }
-
     @SuppressLint("ClickableViewAccessibility")
-    private fun makeKey(label: String, keyName: String, widthDp: Int, textSp: Float): TextView {
+    private fun makeKey(
+        label: String,
+        keyName: String,
+        widthDp: Int,
+        heightDp: Int,
+        textSp: Float
+    ): TextView {
         val view = TextView(context).apply {
             text = label
             gravity = Gravity.CENTER
@@ -105,16 +116,10 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
             background = keyBackground(false)
             elevation = dp(3).toFloat()
             contentDescription = when (keyName) {
-                "esc" -> "Escape"
-                "enter" -> "Enter"
-                "left" -> "Left"
-                else -> "Right"
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(58)).apply {
-                leftMargin = dp(2)
-                rightMargin = dp(2)
-                topMargin = dp(2)
-                bottomMargin = dp(2)
+                "esc" -> "取消（Escape）"
+                "enter" -> "确定（Enter）"
+                "left" -> "左方向键"
+                else -> "右方向键"
             }
         }
 
