@@ -60,7 +60,7 @@
             </intent-filter>
 
             <!-- A game bundle can also be opened straight from a file
-                 manager: pick a .zip and choose WhereQ-DOSBox. -->
+                 manager: pick a .zip and choose 明星志愿1. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
