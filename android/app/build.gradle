@@ -81,7 +81,11 @@ tasks.register('generateStardom1LauncherIcons') {
         ]
         def background = new java.awt.Color(0xF4, 0xE2, 0xD6)
 
-        def renderContained = { int size, double maxFraction, boolean transparent, boolean circular ->
+        def renderContained = { sizeArg, maxFractionArg, transparentArg, circularArg ->
+            int size = sizeArg as int
+            double maxFraction = maxFractionArg as double
+            boolean transparent = transparentArg as boolean
+            boolean circular = circularArg as boolean
             def canvas = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
             def g = canvas.createGraphics()
             g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
