@@ -40,14 +40,14 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         // Longer arrows: keep LEFT at its familiar lower-left position and
         // move RIGHT to the lower-right corner where the old ESC/ENTER pair sat.
         addView(
-            makeKey("←", "left", 96, 58, 25f),
+            makeKey("←", "left", 25f),
             LayoutParams(dp(96), dp(58), Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(12)
                 bottomMargin = dp(7)
             }
         )
         addView(
-            makeKey("→", "right", 96, 58, 25f),
+            makeKey("→", "right", 25f),
             LayoutParams(dp(96), dp(58), Gravity.BOTTOM or Gravity.END).apply {
                 marginEnd = dp(12)
                 bottomMargin = dp(7)
@@ -58,13 +58,13 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
         // gutters. Their widths are kept narrow enough to stay outside the
         // central 4:3 game viewport on the target tablet.
         addView(
-            makeKey("取消", "esc", 96, 76, 19f),
+            makeKey("取消", "esc", 19f),
             LayoutParams(dp(96), dp(76), Gravity.CENTER_VERTICAL or Gravity.START).apply {
                 marginStart = dp(6)
             }
         )
         addView(
-            makeKey("确定", "enter", 96, 76, 19f),
+            makeKey("确定", "enter", 19f),
             LayoutParams(dp(96), dp(76), Gravity.CENTER_VERTICAL or Gravity.END).apply {
                 marginEnd = dp(6)
             }
@@ -100,8 +100,6 @@ class StardomControlsView(context: Context) : FrameLayout(context) {
     private fun makeKey(
         label: String,
         keyName: String,
-        widthDp: Int,
-        heightDp: Int,
         textSp: Float
     ): TextView {
         val view = TextView(context).apply {
