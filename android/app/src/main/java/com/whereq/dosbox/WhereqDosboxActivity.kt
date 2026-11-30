@@ -1585,7 +1585,7 @@ class WhereqDosboxActivity : SDLActivity() {
         val label = TextView(this).apply {
             text = title
             textSize = 14f
-            setTextColor(0xFF292929.toInt())
+            setTextColor(0xFFF0F3F4.toInt())
             gravity = Gravity.CENTER_VERTICAL
         }
         row.addView(label, LinearLayout.LayoutParams(settingsDp(132), settingsDp(48)))
