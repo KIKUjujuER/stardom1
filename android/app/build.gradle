@@ -51,6 +51,103 @@ def appVersionName = project.findProperty('appVersionName') ?: repoVersion
 // segment below a jniLibs directory, so the libraries are staged there.
 def stagedJniLibs = layout.buildDirectory.dir('generated/jniLibs')
 
+// The user-supplied Stardom 1 artwork is stored as a text-safe Base64 source
+// so it can be tracked through the repository's UTF-8 GitHub file workflow.
+// Generate legacy and adaptive launcher icons from the exact same artwork.
+def stardomIconSource = file('src/main/icon-source/stardom1-icon.png.b64')
+def generatedStardomIconRes = layout.buildDirectory.dir('generated/res/stardom1LauncherIcons')
+
+tasks.register('generateStardom1LauncherIcons') {
+    description = 'Generates Stardom 1 launcher icons from the user-supplied artwork'
+    inputs.file(stardomIconSource)
+    outputs.dir(generatedStardomIconRes)
+    doLast {
+        if (!stardomIconSource.exists()) {
+            throw new GradleException("Missing Stardom 1 icon source: " + stardomIconSource)
+        }
+
+        byte[] imageBytes = java.util.Base64.decoder.decode(stardomIconSource.text.trim())
+        def original = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(imageBytes))
+        if (original == null) {
+            throw new GradleException("The Stardom 1 icon source is not a readable PNG")
+        }
+
+        def densities = [
+            mdpi:    [legacy: 48,  adaptive: 108],
+            hdpi:    [legacy: 72,  adaptive: 162],
+            xhdpi:   [legacy: 96,  adaptive: 216],
+            xxhdpi:  [legacy: 144, adaptive: 324],
+            xxxhdpi: [legacy: 192, adaptive: 432]
+        ]
+        def background = new java.awt.Color(0xF4, 0xE2, 0xD6)
+
+        def renderContained = { int size, double maxFraction, boolean transparent, boolean circular ->
+            int imageType = transparent ? java.awt.image.BufferedImage.TYPE_INT_ARGB : java.awt.image.BufferedImage.TYPE_INT_RGB
+            def canvas = new java.awt.image.BufferedImage(size, size, imageType)
+            def g = canvas.createGraphics()
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY)
+            if (!transparent) {
+                g.setColor(background)
+                g.fillRect(0, 0, size, size)
+            }
+
+            double maxPixels = size * maxFraction
+            double scale = Math.min(maxPixels / original.getWidth(), maxPixels / original.getHeight())
+            int drawW = Math.max(1, (int)Math.round(original.getWidth() * scale))
+            int drawH = Math.max(1, (int)Math.round(original.getHeight() * scale))
+            int x = (size - drawW) / 2
+            int y = (size - drawH) / 2
+            g.drawImage(original, x, y, drawW, drawH, null)
+            g.dispose()
+
+            if (circular) {
+                def mask = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                def mg = mask.createGraphics()
+                mg.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+                mg.setColor(java.awt.Color.WHITE)
+                double inset = size * 0.025d
+                mg.fill(new java.awt.geom.Ellipse2D.Double(inset, inset, size - inset * 2, size - inset * 2))
+                mg.dispose()
+                def alpha = canvas.getColorModel().hasAlpha() ? canvas : toArgb(canvas)
+                def ag = alpha.createGraphics()
+                ag.setComposite(java.awt.AlphaComposite.DstIn)
+                ag.drawImage(mask, 0, 0, null)
+                ag.dispose()
+                return alpha
+            }
+            return canvas
+        }
+
+        def toArgb = { java.awt.image.BufferedImage source ->
+            def out = new java.awt.image.BufferedImage(source.getWidth(), source.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            def g = out.createGraphics()
+            g.drawImage(source, 0, 0, null)
+            g.dispose()
+            return out
+        }
+
+        def outputRoot = generatedStardomIconRes.get().asFile
+        densities.each { density, spec ->
+            def dir = new File(outputRoot, "mipmap-" + density)
+            dir.mkdirs()
+
+            def square = renderContained(spec.legacy as int, 0.92d, false, false)
+            javax.imageio.ImageIO.write(square, "png", new File(dir, "stardom1_launcher.png"))
+
+            def round = renderContained(spec.legacy as int, 0.92d, false, true)
+            javax.imageio.ImageIO.write(round, "png", new File(dir, "stardom1_launcher_round.png"))
+
+            // Android's adaptive icon is a 108dp canvas with a 72dp safe zone.
+            def foreground = renderContained(spec.adaptive as int, (72.0d / 108.0d), true, false)
+            javax.imageio.ImageIO.write(foreground, "png", new File(dir, "stardom1_launcher_foreground.png"))
+        }
+        println("Generated Stardom 1 launcher artwork for all five Android densities.")
+    }
+}
+
+
 // The canonical manifest carries android:package, because aapt2 needs it for
 // the legacy no-Gradle build. AGP 8 does not allow that attribute any more —
 // the namespace below takes its place — so the Gradle build works on a copy
@@ -159,7 +256,7 @@ android {
             // already-installed preview package signed by a different key.
             applicationIdSuffix '.previewv8'
             versionNameSuffix '-preview-v8'
-            resValue 'string', 'app_name', 'WhereQ-DOSBox V8 Preview'
+            resValue 'string', 'app_name', '明星志愿1'
             debuggable true
             jniDebuggable true
         }
@@ -183,6 +280,7 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs = [stagedJniLibs.get().asFile]
+            res.srcDirs += [generatedStardomIconRes.get().asFile]
             // AGP 8 refuses a package attribute in the source manifest (the
             // namespace above replaces it), while aapt2 — which the legacy
             // no-Gradle build uses — needs it. So the canonical manifest keeps
@@ -215,4 +313,5 @@ dependencies {
 tasks.named('preBuild') {
     dependsOn 'stageNativeLibs'
     dependsOn 'generateManifest'
+    dependsOn 'generateStardom1LauncherIcons'
 }
